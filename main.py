@@ -13,7 +13,7 @@ from database import SessionLocal, PredictionLog
 # On importe l'objet modèle déjà chargé depuis son module dédié
 from app.models.ml_model import ml_model
 
-MODEL_PATH = "model/ml_modele_churn_final.pkl"
+MODEL_PATH = "model/modele_churn_final.pkl"
 
 # Ensuite, tu peux charger ton modèle normalement
 model = joblib.load(MODEL_PATH)
