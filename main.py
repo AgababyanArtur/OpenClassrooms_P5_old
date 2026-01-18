@@ -4,7 +4,6 @@ import datetime
 from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy.orm import Session
-import os
 import joblib
 
 # Imports de ta base de données
