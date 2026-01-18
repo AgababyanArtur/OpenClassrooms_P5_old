@@ -4,6 +4,8 @@ import datetime
 from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy.orm import Session
+import os
+import joblib
 
 # Imports de ta base de données
 from database import SessionLocal, PredictionLog
@@ -11,6 +13,11 @@ from database import SessionLocal, PredictionLog
 # --- ARCHITECTURE MODULAIRE ---
 # On importe l'objet modèle déjà chargé depuis son module dédié
 from app.models.ml_model import ml_model
+
+MODEL_PATH = "model/ml_modele_churn_final.pkl"
+
+# Ensuite, tu peux charger ton modèle normalement
+model = joblib.load(MODEL_PATH)
 
 # ==========================================
 # 1. Configuration de l'API
