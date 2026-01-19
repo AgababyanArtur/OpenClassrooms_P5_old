@@ -9,8 +9,15 @@ from sqlalchemy.orm import Session
 from database import SessionLocal, PredictionLog
 
 # --- ARCHITECTURE MODULAIRE ---
-# On importe l'objet modèle déjà chargé depuis son module dédié
-from app.models.ml_model import ml_model
+# On importe le modèle ET le seuil personnalisé depuis le chargeur
+# (Assure-toi que app/models/ml_model.py exporte bien ces deux variables)
+try:
+    from app.models.ml_model import ml_model, churn_threshold
+except ImportError:
+    # Fallback au cas où ml_model.py n'est pas encore mis à jour
+    from app.models.ml_model import ml_model
+
+    churn_threshold = 0.5
 
 # ==========================================
 # 1. Configuration de l'API
@@ -91,7 +98,8 @@ def home():
     return {
         "status": "online",
         "model_loaded": ml_model is not None,
-        "message": "API connectée à PostgreSQL !",  # Ajouté pour compatibilité avec certains tests
+        "threshold_configured": churn_threshold,
+        "message": "API connectée à PostgreSQL !",
     }
 
 
@@ -118,7 +126,7 @@ def predict(input_data: InputData, db: Session = Depends(get_db)):
         }
         df = df.rename(columns=rename_mapping)
 
-        # Ordre strict des colonnes
+        # Ordre strict des colonnes (Indispensable pour sklearn)
         expected_columns = [
             "ratio_surcharge_anciennete",
             "nombre_participation_pee",
@@ -131,13 +139,26 @@ def predict(input_data: InputData, db: Session = Depends(get_db)):
             "satisfaction_globale_moyenne",
             "satisfaction_employee_nature_travail",
         ]
+
+        # Vérification silencieuse de l'ordre (évite les warnings)
         df = df[expected_columns]
 
-        # 2. Inférence (Prédiction)
-        prediction_val = int(ml_model.predict(df)[0])
+        # 2. Inférence (Prédiction) avec SEUIL PERSONNALISÉ
+        # On calcule d'abord la probabilité
         proba_val = None
+        prediction_val = 0
+
         if hasattr(ml_model, "predict_proba"):
+            # predict_proba renvoie [[prob_0, prob_1]] -> on prend prob_1
             proba_val = float(ml_model.predict_proba(df)[0][1])
+
+            # Application du seuil métier (0.235 par défaut selon ton pickle)
+            # Si probabilité > seuil => Churn (1), sinon Non-Churn (0)
+            prediction_val = 1 if proba_val >= churn_threshold else 0
+        else:
+            # Fallback si le modèle ne supporte pas les probabilités
+            prediction_val = int(ml_model.predict(df)[0])
+            proba_val = None
 
         # 3. 💾 Logging en Base de Données
         log_entry = PredictionLog(
@@ -153,11 +174,14 @@ def predict(input_data: InputData, db: Session = Depends(get_db)):
         return {
             "prediction": prediction_val,
             "probability": proba_val,
+            "threshold_used": churn_threshold,
             "log_id": log_entry.id,
         }
 
     except Exception as e:
         db.rollback()
+        # On loggue l'erreur pour aider au debug
+        print(f"❌ Erreur API : {str(e)}")
         raise HTTPException(
             status_code=500, detail=f"Erreur lors de la prédiction : {str(e)}"
         )

@@ -158,16 +158,18 @@ def test_prediction_error_handling():
         "satisfaction_employee_nature_travail": 0,
     }
 
-    # --- MODIFICATION ICI : Patch de main.ml_model ---
+    # On patche 'ml_model' dans le module 'main'
     with patch("main.ml_model") as mock_model:
-        # On force le modèle à planter
-        mock_model.predict.side_effect = Exception("Boom! Modèle cassé")
+        # IMPORTANT : On force LES DEUX méthodes possibles à planter
+        # Car ton API privilégie désormais predict_proba !
+        mock_model.predict.side_effect = Exception("Boom! Modèle cassé (predict)")
+        mock_model.predict_proba.side_effect = Exception("Boom! Modèle cassé (proba)")
 
         response = client.post("/predict", json=payload)
 
-        # On accepte 400 ou 500 selon la gestion d'erreur dans main.py
+        # On s'attend à ce que l'API capture l'erreur et renvoie 500
         assert response.status_code in [400, 500]
-        assert "detail" in response.json()
+        assert "Erreur lors de la prédiction" in response.json()["detail"]
 
 
 def test_predict_method_not_allowed():
