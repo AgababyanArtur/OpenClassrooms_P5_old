@@ -1,2 +1,2 @@
-# On indique à Git d'utiliser le filtre lfs pour les fichiers .pkl
+# Git LFS pour les fichiers .pkl
 model/*.pkl filter=lfs diff=lfs merge=lfs -text

@@ -17,11 +17,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      # 1. Installation de Xet
-      - name: Install git-xet extension
+      # 1. Installation de Git LFS
+      - name: Setup Git LFS
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/huggingface/xet-core/refs/heads/main/git_xet/install.sh | sudo sh
-          git xet install
+          git lfs install
+          git lfs pull
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3
@@ -68,11 +68,11 @@ jobs:
         with:
           fetch-depth: 0
       
-      # Installation de Xet pour le déploiement
-      - name: Install git-xet extension
+      # Installation de Git LFS pour le déploiement
+      - name: Setup Git LFS
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/huggingface/xet-core/refs/heads/main/git_xet/install.sh | sudo sh
-          git xet install
+          git lfs install
+          git lfs pull
 
       - name: Push to Hugging Face Space
         env:
