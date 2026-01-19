@@ -16,12 +16,12 @@ else:
     try:
         # 1. On charge le "package" complet (le dictionnaire)
         model_package = pickle.load(MODEL_PATH)
-        
+
         # 2. On extrait le modèle et le seuil
         # Vérifie si c'est bien le dictionnaire attendu
-        if isinstance(model_package, dict) and 'model' in model_package:
-            ml_model = model_package['model']
-            churn_threshold = model_package.get('threshold', 0.5)
+        if isinstance(model_package, dict) and "model" in model_package:
+            ml_model = model_package["model"]
+            churn_threshold = model_package.get("threshold", 0.5)
             print(f"✅ Modèle chargé. Seuil personnalisé détecté : {churn_threshold}")
         else:
             # Cas de secours si jamais on charge un modèle brut sans dictionnaire
