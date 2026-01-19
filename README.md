@@ -123,14 +123,14 @@ curl -X 'POST' \
   -d '{
   "ratio_surcharge_anciennete": 0.14,
   "nombre_participation_pee": 0,
-  "departement_consulting": 0,
+  "statut_marital_divorce": 0.0,
   "age": 41,
-  "poste_consultant": 0,
-  "tension_salaire": 0.0003,
-  "statut_marital_marie": 0,
   "annees_dans_l_entreprise": 2,
-  "satisfaction_globale_moyenne": 2,
-  "satisfaction_employee_nature_travail": 1
+  "frequence_deplacement_frequent": 1.0,
+  "poste_representant_commercial": 0.0,
+  "niveau_education": 3,
+  "domaine_etude_marketing": 0.0,
+  "poste_consultant": 1.0
 }'
 ```
 
@@ -139,7 +139,8 @@ curl -X 'POST' \
 {
   "prediction": 0,
   "probability": 0.12,
-  "message": "L'employé ne risque pas de partir."
+  "threshold_used": 0.235,
+  "log_id": 1
 }
 ```
 

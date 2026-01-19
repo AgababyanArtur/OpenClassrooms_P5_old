@@ -5,13 +5,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from unittest.mock import patch
 
-# --- MODIFICATION ICI : On importe depuis main, pas app ---
 from main import app, get_db
 from database import Base, PredictionLog
 
 # ==========================================
 # Configuration de la BDD de Test (SQLite en mémoire)
 # ==========================================
+
 SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
 
 engine_test = create_engine(
@@ -19,6 +19,7 @@ engine_test = create_engine(
     connect_args={"check_same_thread": False},
     poolclass=StaticPool,
 )
+
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine_test)
 
 
@@ -31,7 +32,6 @@ def override_get_db():
 
 
 app.dependency_overrides[get_db] = override_get_db
-
 client = TestClient(app)
 
 
@@ -44,6 +44,43 @@ def setup_database():
 
 
 # ==========================================
+# HELPER : Payloads Valides pour le Nouveau Modèle (10 Features)
+# ==========================================
+
+
+def get_valid_payload_churn():
+    """Retourne un payload correspondant à un profil à risque de churn."""
+    return {
+        "ratio_surcharge_anciennete": 0.14,
+        "nombre_participation_pee": 0,
+        "statut_marital_divorce": 1.0,  # Divorcé(e) = risque
+        "age": 28,  # Jeune = risque
+        "annees_dans_l_entreprise": 1,  # Peu d'ancienneté = risque
+        "frequence_deplacement_frequent": 1.0,  # Déplacements fréquents = risque
+        "poste_representant_commercial": 1.0,  # Poste à fort turnover
+        "niveau_education": 2,  # Niveau bas = risque
+        "domaine_etude_marketing": 0.0,
+        "poste_consultant": 0.0,
+    }
+
+
+def get_valid_payload_loyal():
+    """Retourne un payload correspondant à un profil fidèle."""
+    return {
+        "ratio_surcharge_anciennete": 0.05,
+        "nombre_participation_pee": 5,  # Participation PEE = engagement
+        "statut_marital_divorce": 0.0,  # Pas divorcé
+        "age": 50,  # Senior = plus stable
+        "annees_dans_l_entreprise": 15,  # Forte ancienneté = fidèle
+        "frequence_deplacement_frequent": 0.0,  # Pas de déplacements
+        "poste_representant_commercial": 0.0,
+        "niveau_education": 5,  # Haut niveau = engagement
+        "domaine_etude_marketing": 1.0,
+        "poste_consultant": 1.0,
+    }
+
+
+# ==========================================
 # LES TESTS
 # ==========================================
 
@@ -53,7 +90,6 @@ def test_home():
     response = client.get("/")
     assert response.status_code == 200
 
-    # On vérifie la nouvelle structure de réponse
     data = response.json()
     assert "status" in data
     assert data["status"] == "online"
@@ -62,21 +98,10 @@ def test_home():
 
 def test_prediction_workflow_churn():
     """Scénario : Un employé à risque (Churn=1)."""
-    payload = {
-        "ratio_surcharge_anciennete": 0.14,
-        "nombre_participation_pee": 0,
-        "departement_consulting": 0.0,
-        "age": 41,
-        "poste_consultant": 0.0,
-        "tension_salaire": 0.0003,
-        "statut_marital_marie": 0.0,
-        "annees_dans_l_entreprise": 0,
-        "satisfaction_globale_moyenne": 2.0,
-        "satisfaction_employee_nature_travail": 0,
-    }
+    payload = get_valid_payload_churn()
 
-    # --- MODIFICATION ICI : On patch 'main.ml_model' car c'est le nom dans main.py ---
     with patch("main.ml_model") as mock_model:
+        # Mock du modèle pour simuler une prédiction de churn
         mock_model.predict.return_value = [1]
         mock_model.predict_proba.return_value = [[0.2, 0.8]]
 
@@ -85,6 +110,8 @@ def test_prediction_workflow_churn():
         assert response.status_code == 200
         data = response.json()
         assert data["prediction"] == 1
+        assert "probability" in data
+        assert "threshold_used" in data
         assert "log_id" in data
 
         # Vérification BDD
@@ -98,90 +125,61 @@ def test_prediction_workflow_churn():
 
 def test_prediction_workflow_loyal():
     """Scénario : Un employé fidèle (Churn=0)."""
-    payload = {
-        "ratio_surcharge_anciennete": 0.0,
-        "nombre_participation_pee": 5,
-        "departement_consulting": 1.0,
-        "age": 50,
-        "poste_consultant": 1.0,
-        "tension_salaire": 0.8,
-        "statut_marital_marie": 1.0,
-        "annees_dans_l_entreprise": 15,
-        "satisfaction_globale_moyenne": 4.0,
-        "satisfaction_employee_nature_travail": 4,
-    }
+    payload = get_valid_payload_loyal()
 
-    # --- MODIFICATION ICI : Patch de main.ml_model ---
     with patch("main.ml_model") as mock_model:
         mock_model.predict.return_value = [0]
         mock_model.predict_proba.return_value = [[0.9, 0.1]]
 
         response = client.post("/predict", json=payload)
+
         assert response.status_code == 200
-        assert response.json()["prediction"] == 0
+        data = response.json()
+        assert data["prediction"] == 0
+        assert "probability" in data
+        assert data["probability"] < 0.5  # Faible risque
 
 
 def test_prediction_invalid_data():
     """
     Test de Robustesse (Validation) :
-    Vérifie que l'API rejette les données incorrectes (ex: string au lieu de int).
+    Vérifie que l'API rejette les données incorrectes.
     """
-    # Payload invalide : 'age' est une chaîne de caractères, 'ratio' manquant
+    # Payload invalide : type incorrect et champs manquants
     payload = {
         "nombre_participation_pee": 0,
-        "departement_consulting": 0.0,
-        "age": "JE SUIS UNE ERREUR",  # <--- Erreur de type
-        "poste_consultant": 0.0,
-        # Manque plein de champs obligatoires
+        "age": "JE SUIS UNE ERREUR",  # Type invalide
+        # Manque 8 champs obligatoires
     }
 
     response = client.post("/predict", json=payload)
 
-    # Pydantic doit renvoyer une erreur 422 (Unprocessable Entity)
+    # Pydantic doit renvoyer une erreur 422
     assert response.status_code == 422
-    # On vérifie que l'erreur concerne bien les champs manquants ou invalides
     assert "detail" in response.json()
 
 
 def test_prediction_error_handling():
     """Vérifie la gestion d'erreur quand le modèle plante."""
-    payload = {
-        "ratio_surcharge_anciennete": 0.14,
-        "nombre_participation_pee": 0,
-        "departement_consulting": 0.0,
-        "age": 41,
-        "poste_consultant": 0.0,
-        "tension_salaire": 0.0003,
-        "statut_marital_marie": 0.0,
-        "annees_dans_l_entreprise": 0,
-        "satisfaction_globale_moyenne": 2.0,
-        "satisfaction_employee_nature_travail": 0,
-    }
+    payload = get_valid_payload_churn()
 
-    # On patche 'ml_model' dans le module 'main'
     with patch("main.ml_model") as mock_model:
-        # IMPORTANT : On force LES DEUX méthodes possibles à planter
-        # Car ton API privilégie désormais predict_proba !
+        # Force les deux méthodes à échouer
         mock_model.predict.side_effect = Exception("Boom! Modèle cassé (predict)")
         mock_model.predict_proba.side_effect = Exception("Boom! Modèle cassé (proba)")
 
         response = client.post("/predict", json=payload)
 
-        # On s'attend à ce que l'API capture l'erreur et renvoie 500
+        # L'API doit capturer l'erreur et renvoyer 500
         assert response.status_code in [400, 500]
         assert "Erreur lors de la prédiction" in response.json()["detail"]
 
 
 def test_predict_method_not_allowed():
     """
-    Vérifie que l'API renvoie une erreur 405 (Method Not Allowed)
-    si on tente une requête GET sur l'endpoint /predict qui n'accepte que POST.
+    Vérifie que l'API renvoie 405 (Method Not Allowed)
+    pour une requête GET sur /predict.
     """
-    # Action : On tente un GET au lieu d'un POST
     response = client.get("/predict")
-
-    # Vérification : Doit être 405
     assert response.status_code == 405
-
-    # Vérification optionnelle
     assert "detail" in response.json()
