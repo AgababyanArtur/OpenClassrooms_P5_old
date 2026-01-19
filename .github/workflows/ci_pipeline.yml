@@ -16,12 +16,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      # 1. Installation de Git LFS
-      - name: Setup Git LFS
-        run: |
-          git lfs install
-          git lfs pull
+          lfs: true  # ✅ CORRECTION : Active la récupération LFS
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3
@@ -38,11 +33,6 @@ jobs:
         run: |
           uv pip install --system .
           uv pip install --system ruff black pytest httpx
-
-      # 2. Récupération des vrais fichiers (CORRECTION ICI)
-      # On utilise la commande standard Git qui va déclencher le filtre Xet
-      - name: Materialize Xet files
-        run: git checkout .
 
       - name: Check formatting with Black
         run: black --check .
@@ -67,12 +57,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      
-      # Installation de Git LFS pour le déploiement
-      - name: Setup Git LFS
-        run: |
-          git lfs install
-          git lfs pull
+          lfs: true  # ✅ CORRECTION : Active la récupération LFS
 
       - name: Push to Hugging Face Space
         env:
@@ -83,12 +68,8 @@ jobs:
           git config --global user.email "bot@github.com"
           git config --global user.name "GitHub Actions"
           
-          # On ajoute le remote
+          # Ajouter le remote Hugging Face
           git remote add space https://$HF_USERNAME:$HF_TOKEN@huggingface.co/spaces/$HF_USERNAME/$HF_SPACE_NAME
           
-          # IMPORTANT : On checkout aussi ici pour être sûr que Git a les bons pointeurs/fichiers avant le push
-          git checkout .
-          
-          # Le push va utiliser le "transfer agent" de Xet automatiquement
+          # ✅ CORRECTION : Pousser vers Hugging Face avec Git LFS
           git push --force space main
-          
